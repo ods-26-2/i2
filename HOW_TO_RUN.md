@@ -31,11 +31,30 @@ docker run --rm --network host inv-i2 --i1 localhost:9092 --kafka localhost:9092
 
 - **Kafka local:** `docker compose up -d` no repo do [A4](https://github.com/ods-26-2/a4) sobe um
   broker em `localhost:9092` com os tópicos da cadeia.
+- **Kafka da nuvem:** `34.66.235.91:9093`, o broker da homologação (seção abaixo).
 - **Kafka da Jetson:** `172.18.4.56:9092`, acessível só dentro da rede do DCOMP.
 - O I2 lê `ods.i1.detections` do fim em diante, então deve subir antes de o I1 começar a publicar.
 - `Ctrl+C` ou `docker stop` encerram com a entrega pendente confirmada no broker.
 - **Um I2 por câmera no broker:** duas builds publicando `ods.i2.tracks` da mesma câmera
   duplicam os rastros no S1.
+
+### Na Jetson (homologação)
+
+As camadas 1 e 2 rodam na Jetson e o stream passa pelo Kafka da nuvem. O I2 não usa GPU, e a
+imagem é construída na própria Jetson: `python:3.14-slim` e todas as dependências têm versão
+aarch64.
+
+```bash
+git clone https://github.com/ods-26-2/i2.git && cd i2
+docker build -t inv-i2 .
+docker run -d --name i2 --restart unless-stopped --network host inv-i2 \
+    --i1 34.66.235.91:9093 --kafka 34.66.235.91:9093 --fps 30
+docker logs -f i2
+```
+
+Um I2 atende todas as aplicações. O orquestrador do I1 publica com `source_id` igual ao nome da
+equipe (`INV1`, `VER1`...), e o I2 rastreia cada câmera e cada classe separadamente. `--fps` é a
+taxa do vídeo e escala os perfis de rastreio.
 
 ## 4. Produtor falso
 
