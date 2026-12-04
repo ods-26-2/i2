@@ -61,6 +61,15 @@ class Comportamento(unittest.TestCase):
         self.assertGreater(a.centro[0], b.centro[0], "quem vinha da esquerda termina a direita")
         self.assertEqual(r.confirmadas, 2, "cruzamento nao pode criar identidade")
 
+    def test_pessoa_perto_com_o_braco_entrando_e_saindo_segue_com_uma_identidade(self):
+        # perto da camera a caixa e grande e o braco muda a largura dela: o centro pula 150 px, mais que
+        # o raio, mas a caixa nova cobre a velha (IoU 0,6). e o mesmo objeto (VER3, cam-epi, 04/12)
+        r = Rastreador(PESSOA)
+        for i in range(120):
+            braco = 300 if (i // 7) % 2 else 0
+            r.atualizar_quadro(i / 30, [Deteccao((800, 100, 1250 + braco, 1000), "person", 0.9)])
+        self.assertEqual(r.confirmadas, 1)
+
     def test_depois_do_horizonte_a_trilha_encerra_e_quem_volta_e_novo(self):
         r = Rastreador(BOLA)
         bola_andando(r, dt=0.033)

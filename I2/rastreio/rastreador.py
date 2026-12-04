@@ -22,11 +22,24 @@ ParametrosCamera = namedtuple("ParametrosCamera", "source_id fps largura_px altu
 # os perfis sao medidos numa camera de referencia; outra resolucao ou outro fps escalam o raio
 LARGURA_REF_PX, FPS_REF = 1920.0, 30.0
 
+# caixa que cobre a predita e o mesmo objeto, mesmo com o centro fora do raio: perto da camera o braco
+# muda a largura da caixa e o centro pula mais que o raio. objeto pequeno nao muda: com IoU 0,3 o centro
+# ja esta dentro do raio
+IOU_MIN = 0.3
+
 
 def centro(caixa):
     """centro da caixa em px"""
     x1, y1, x2, y2 = caixa
     return np.array([(x1 + x2) / 2.0, (y1 + y2) / 2.0])
+
+
+def iou(a, b):
+    """sobreposicao de duas caixas (x1, y1, x2, y2), de zero a um"""
+    w, h = min(a[2], b[2]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[1], b[1])
+    if w <= 0 or h <= 0:
+        return 0.0
+    return w * h / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - w * h)
 
 
 class Rastreador:
@@ -78,16 +91,18 @@ class Rastreador:
                 for tr in self.trilhas.values() if tr["estado"] == "confirmada"] + encerradas
 
     def _associar(self, t_s, centros, deteccoes):
-        """casa trilha com deteccao pela posicao predita, do mais perto pro mais longe"""
+        """casa trilha com deteccao pela posicao predita (ou pela caixa que cobre a predita), do mais
+        perto pro mais longe"""
         custo = {}
         for tid, tr in self.trilhas.items():
             if tr["estado"] == "perdida":
                 continue
             pred = self._predizer(tr, t_s)
+            caixa = tr["caixa"] + np.tile(pred - tr["pos"], 2)
             raio = self.p["dist_max_px"] * min(1 + self.p["cresce"] * tr["sumido"], self.p["teto"])
             for i, c in enumerate(centros):
                 dist = float(np.hypot(*(c - pred)))
-                if dist <= raio:
+                if dist <= raio or iou(caixa, deteccoes[i].caixa) >= IOU_MIN:
                     custo[(tid, i)] = dist
         # casar do mais perto pro mais longe, uma vez cada, pulando a disputa
         vistos, usadas, disputadas = set(), set(), set()
