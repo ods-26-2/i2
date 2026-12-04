@@ -93,3 +93,29 @@ class Comportamento(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ConfirmacaoRetroativa(unittest.TestCase):
+    """a bola rapida (cortada) aparece em poucos quadros: quando a trilha confirma na 3a vista, as 2 primeiras
+    voltam como confirmadas em `retroativas`, para quem publica com atraso pôr nos quadros delas"""
+
+    def test_as_vistas_tentativas_voltam_quando_a_trilha_confirma(self):
+        r = Rastreador(BOLA)
+        tempos = (0.0, 1 / 30, 4 / 30)                    # tres vistas, com buraco antes da terceira
+        for i, t in enumerate(tempos):
+            x = 100 + 10 * i
+            saida = r.atualizar_quadro(t, [Deteccao((x, 100, x + 10, 110), "ball", 0.9, i)])
+            if i < 2:
+                self.assertEqual(saida, [], "tentativa nao sai")
+                self.assertEqual(r.retroativas, [])
+        self.assertEqual(len(saida), 1)
+        volta = r.retroativas
+        self.assertEqual([t for t, _ in volta], list(tempos[:2]))
+        for (t, tr), i in zip(volta, range(2)):
+            self.assertEqual((tr.id, tr.estado, tr.visto, tr.deteccao), (saida[0].id, "confirmada", True, i))
+            self.assertAlmostEqual(tr.centro[0], 105 + 10 * i)
+
+    def test_trilha_ja_confirmada_nao_devolve_nada(self):
+        r = Rastreador(BOLA)
+        bola_andando(r, quadros=4, dt=1 / 30)
+        self.assertEqual(r.retroativas, [])

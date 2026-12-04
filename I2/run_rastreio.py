@@ -46,6 +46,9 @@ def argumentos(argv=None):
                    help="densidade declarada do cenario para a metrica, ex. ball=1,person=12")
     p.add_argument("--i1", metavar="HOST:PORTA", help="le ods.i1.detections do broker em vez do csv no stdin")
     p.add_argument("--kafka", metavar="HOST:PORTA", help="publica no broker em vez do stdout")
+    p.add_argument("--atraso-s", type=float, default=0.0,
+                   help="publica cada quadro esse tempo depois, ja com a trilha que confirmou nesse meio desde a "
+                        "primeira vista (bola rapida, ex. 0.2); padrao 0, na hora")
     return p.parse_args(argv)
 
 
@@ -58,7 +61,7 @@ def main(argv=None):
     signal.signal(signal.SIGTERM, _parar)
     try:
         pipeline = Pipeline(perfis.carregar(a.perfis), a.fps, a.conf_min, a.objetos,
-                            relatar=lambda linha: print(linha, file=sys.stderr))
+                            relatar=lambda linha: print(linha, file=sys.stderr), atraso_s=a.atraso_s)
     except (OSError, ValueError) as erro:
         raise SystemExit(f"i2: perfis: {erro}") from erro
     saida = publicacao.Kafka(a.kafka) if a.kafka else publicacao.Stdout()
@@ -66,11 +69,13 @@ def main(argv=None):
         entrada.do_csv(sys.stdin, a.sessao, a.source_id, a.inicio, a.largura, a.altura)
     try:
         for q in quadros:
-            saida.publicar(pipeline.processar(q))
+            for ev in pipeline.processar_todos(q):
+                saida.publicar(ev)
     except KeyboardInterrupt:                 # ao vivo so para no ctrl+c ou no docker stop
         pass
     finally:
-        pipeline.fechar()
+        for ev in pipeline.fechar():          # o que o atraso ainda guardava
+            saida.publicar(ev)
         saida.fechar()
     if saida.rejeitadas:
         print(f"i2: {saida.rejeitadas} eventos rejeitados pelo validador", file=sys.stderr)

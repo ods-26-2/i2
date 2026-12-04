@@ -49,10 +49,14 @@ class Rastreador:
         fps = camera.fps if camera is not None else FPS_REF
         self.p["perder_apos"] = min(self.p["perder_apos"], max(1, math.ceil(self.p["horizontes_s"] * fps)))
         self.trilhas, self.proximo_id, self.confirmadas = {}, 1, 0
+        # as vistas de quando a trilha ainda era tentativa, devolvidas no quadro em que ela confirma: (t_s, Trilha
+        # confirmada). quem publica com atraso pode pô-las nos quadros delas (a bola rapida aparece em poucos)
+        self.retroativas = []
 
     def atualizar_quadro(self, t_s, deteccoes):
         """atualiza as trilhas com as deteccoes do quadro e devolve as confirmadas, mais as que
         encerram neste quadro (essas saem uma vez, como perdidas)"""
+        self.retroativas = []
         centros = [centro(d.caixa) for d in deteccoes]
         vistos, usadas = self._associar(t_s, centros, deteccoes)
         encerradas = []                                            # confirmadas que morrem neste quadro
@@ -152,6 +156,8 @@ class Rastreador:
             "id": self.proximo_id, "classe": d.classe, "estado": "tentativa",
             "pos": c, "vel": np.zeros(2), "t": t_s, "vistas": 1, "sumido": 0,
             "caixa": np.array(d.caixa, float), "det_id": d.id, "confianca": d.confianca}
+        tr = self.trilhas[self.proximo_id]
+        tr["historico"] = [(t_s, self._publicar(tr, t_s, True))]
         self.proximo_id += 1
 
     def _atualizar(self, tid, t_s, d, c):
@@ -166,3 +172,6 @@ class Rastreador:
         if tr["vistas"] >= self.p["confirmar_em"] and tr["estado"] != "confirmada":
             tr["estado"] = "confirmada"
             self.confirmadas += 1          # so a transicao, nao todo quadro depois dela
+            self.retroativas += [(t, vista._replace(estado="confirmada")) for t, vista in tr.pop("historico", [])]
+        elif tr["estado"] == "tentativa":
+            tr["historico"].append((t_s, self._publicar(tr, t_s, True)))
